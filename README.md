@@ -118,6 +118,27 @@ The publish job needs:
   Gitea's automatic `GITEA_TOKEN` cannot log in to the container registry yet.
 - Network access from the runner to `ghcr.io` for registry pushes.
 
+### GitHub Actions
+
+`.github/workflows/publish.yaml` runs the same tests and publishes the
+multi-arch image to GitHub Container Registry (GHCR). It runs on pushes to
+`main`, on `v*` tags, and on manual dispatch.
+
+It uses the workflow's built-in `GITHUB_TOKEN` with `packages: write`
+permission and publishes under `ghcr.io/${{ github.repository }}`. For this
+repository that is `ghcr.io/sclark-dev/ilo-fan-webui`.
+
+The Gitea workflow builds the Gitea image, so `docker-compose.yaml` defaults to
+the Gitea registry image. To use the GHCR copy, change its `image:` value or pull
+it directly:
+
+```sh
+docker pull ghcr.io/sclark-dev/ilo-fan-webui:latest
+```
+
+GHCR packages are private by default. Change the package visibility in the
+GitHub package settings if you need public pulls.
+
 ## Configuration
 
 All settings use environment variables.

@@ -45,6 +45,8 @@ The initial Go port is complete:
   image for `linux/amd64` and `linux/arm64`, plus hardened compose setup.
 - `.gitea/workflows/publish.yaml` — Gitea Actions test and image publish
   workflow.
+- `.github/workflows/publish.yaml` — GitHub Actions test and GHCR image publish
+  workflow (publishes to `ghcr.io/${{ github.repository }}`).
 
 Keep root files in `package main` and put reusable code in `internal/`
 packages.
@@ -81,6 +83,8 @@ local test servers rather than a live iLO.
 - The Gitea workflow logs in with `REGISTRY_USERNAME` and `REGISTRY_TOKEN`
   secrets. Use a `write:package` access token because `GITEA_TOKEN` cannot
   push to the container registry yet.
+- The GitHub workflow publishes to GHCR using the built-in `GITHUB_TOKEN`
+  with `packages: write` permission.
 - Never hardcode or log iLO credentials, and never commit `.env` or preset
   files containing secrets. `.env` is gitignored.
 - Treat iLO responses as untrusted input: validate JSON, cap response sizes,
@@ -98,7 +102,8 @@ local test servers rather than a live iLO.
 - `internal/web/templates`, `internal/web/static` — embedded UI templates,
   vendored Pico CSS/HTMX, and custom CSS/JS.
 - `Dockerfile`, `.dockerignore`, `docker-compose.yaml`,
-  `.gitea/workflows/publish.yaml` — container build, deployment, and CI.
+  `.gitea/workflows/publish.yaml`, `.github/workflows/publish.yaml` — container
+  build, deployment, and CI.
 
 ## References
 
