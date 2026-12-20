@@ -1,0 +1,26 @@
+services:
+  ilo-fan-webui:
+    image: ghcr.io/sclark-dev/ilo-fan-webui:latest
+    container_name: ilo-fan-webui
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      ILO_HOST: "${ILO_HOST:?set ILO_HOST}"
+      ILO_USERNAME: "${ILO_USERNAME:?set ILO_USERNAME}"
+      ILO_PASSWORD: "${ILO_PASSWORD:?set ILO_PASSWORD}"
+      # MINIMUM_FAN_SPEED: "10"
+      # PRESETS_FILE: "/data/presets.json"
+      # ILO_INSECURE_TLS: "true"
+      # BASIC_AUTH_USER: "admin"
+      # BASIC_AUTH_PASSWORD: "change-me"
+    volumes:
+      - presets:/data
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+
+volumes:
+  presets:
