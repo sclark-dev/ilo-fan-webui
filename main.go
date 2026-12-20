@@ -18,9 +18,16 @@ func main() {
 			mail.Address{Name: "Shane Clark", Address: "sclark.dev.d@proton.me"},
 		},
 		Action: run,
+		Commands: []*cli.Command{
+			{
+				Name:   "healthcheck",
+				Usage:  "Checks whether the local web server responds.",
+				Action: healthcheck,
+			},
+		},
 	}
 
 	if err := app.Run(context.Background(), os.Args); err != nil {
-		log.Fatalf("Failed to start application: %v", err)
+		log.Fatalf("Error: %v", err)
 	}
 }

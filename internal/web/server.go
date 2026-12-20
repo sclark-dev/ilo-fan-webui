@@ -120,10 +120,20 @@ func NewHandler(cfg config.Config, service FanService, store PresetStore) (http.
 	mux.HandleFunc("DELETE /_ui/presets/{id}", s.handlePresetDelete)
 	mux.Handle("GET /static/", cacheStatic(s.static))
 
-	var handler http.Handler = mux
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", handleHealthz)
+	root.Handle("/", s.requireBasicAuth(mux))
+
+	var handler http.Handler = root
 	handler = securityHeaders(handler)
-	handler = s.requireBasicAuth(handler)
 	return handler, nil
+}
+
+func handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("ok\n"))
 }
 
 func (s *server) handleRootGet(w http.ResponseWriter, r *http.Request) {

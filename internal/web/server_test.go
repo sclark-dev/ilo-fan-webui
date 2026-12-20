@@ -384,6 +384,30 @@ func TestBasicAuth(t *testing.T) {
 	}
 }
 
+func TestHealthzBypassesBasicAuth(t *testing.T) {
+	service := &fakeService{}
+	cfg := testConfig()
+	cfg.BasicAuthUser = "admin"
+	cfg.BasicAuthPassword = "secret"
+	handler := newTestHandler(t, service, cfg)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if rec.Body.String() != "ok\n" {
+		t.Errorf("body = %q, want ok\\n", rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/plain") {
+		t.Errorf("Content-Type = %q, want text/plain", ct)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", rec.Header().Get("Cache-Control"))
+	}
+}
+
 func TestStaticAssetsAndSecurityHeaders(t *testing.T) {
 	service := &fakeService{}
 	handler := newTestHandler(t, service, testConfig())
