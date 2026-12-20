@@ -78,6 +78,10 @@ local test servers rather than a live iLO.
 - Use Conventional Commits 1.0.0 for commit messages.
 - The project is licensed under `AGPL-3.0-or-later`. Keep new dependencies
   and vendored assets compatible with that license.
+- Source files start with SPDX headers:
+  `SPDX-FileCopyrightText: 2026 Shane Clark` and
+  `SPDX-License-Identifier: AGPL-3.0-or-later`. Leave the existing headers on
+  vendored assets untouched.
 - Keep the image distroless and non-root. The healthcheck runs
   `/ilo-fan-webui healthcheck` because the image has no shell or curl.
 - The image registry is `ghcr.io/sclark-dev/ilo-fan-webui`. Build
