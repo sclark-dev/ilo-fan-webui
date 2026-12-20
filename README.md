@@ -276,3 +276,8 @@ Packages:
 - `internal/web` serves templates, static assets, HTMX endpoints, and the API.
 
 Tests use fakes and local test servers. They do not need a live iLO.
+
+## License
+
+Licensed under the GNU Affero General Public License v3.0 or later
+(`AGPL-3.0-or-later`). See [LICENSE](LICENSE) for the full license text.

@@ -76,6 +76,8 @@ local test servers rather than a live iLO.
 - Presets persist to a JSON file on disk with a configurable path. Use
   `presets.Store.Update` for read-modify-write changes.
 - Use Conventional Commits 1.0.0 for commit messages.
+- The project is licensed under `AGPL-3.0-or-later`. Keep new dependencies
+  and vendored assets compatible with that license.
 - Keep the image distroless and non-root. The healthcheck runs
   `/ilo-fan-webui healthcheck` because the image has no shell or curl.
 - The image registry is `ghcr.io/sclark-dev/ilo-fan-webui`. Build
@@ -104,6 +106,7 @@ local test servers rather than a live iLO.
 - `Dockerfile`, `.dockerignore`, `docker-compose.yaml`,
   `.gitea/workflows/publish.yaml`, `.github/workflows/publish.yaml` — container
   build, deployment, and CI.
+- `LICENSE` — GNU Affero General Public License v3.0 text.
 
 ## References
 
