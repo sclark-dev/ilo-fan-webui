@@ -40,6 +40,11 @@ The initial Go port is complete:
 - `internal/presets` — JSON preset store with atomic writes and updates.
 - `internal/web` — embedded templates/assets, HTMX handlers, basic auth, and
   PHP-compatible JSON API (`/?api=fans`, `/?api=presets`, `POST /`).
+- `healthcheck.go` — `healthcheck` subcommand and `/healthz` probe helper.
+- `Dockerfile`, `.dockerignore`, `docker-compose.yaml` — multi-arch distroless
+  image for `linux/amd64` and `linux/arm64`, plus hardened compose setup.
+- `.gitea/workflows/publish.yaml` — Gitea Actions test and image publish
+  workflow.
 
 Keep root files in `package main` and put reusable code in `internal/`
 packages.
@@ -69,6 +74,13 @@ local test servers rather than a live iLO.
 - Presets persist to a JSON file on disk with a configurable path. Use
   `presets.Store.Update` for read-modify-write changes.
 - Use Conventional Commits 1.0.0 for commit messages.
+- Keep the image distroless and non-root. The healthcheck runs
+  `/ilo-fan-webui healthcheck` because the image has no shell or curl.
+- The image registry is `ghcr.io/sclark-dev/ilo-fan-webui`. Build
+  multi-arch images with `docker buildx` for `linux/amd64,linux/arm64`.
+- The Gitea workflow logs in with `REGISTRY_USERNAME` and `REGISTRY_TOKEN`
+  secrets. Use a `write:package` access token because `GITEA_TOKEN` cannot
+  push to the container registry yet.
 - Never hardcode or log iLO credentials, and never commit `.env` or preset
   files containing secrets. `.env` is gitignored.
 - Treat iLO responses as untrusted input: validate JSON, cap response sizes,
@@ -79,11 +91,14 @@ local test servers rather than a live iLO.
 
 ## Repository Layout
 
-- `main.go`, `run.go`, `routes.go` — application entrypoint, startup, routing.
+- `main.go`, `run.go`, `routes.go`, `healthcheck.go` — entrypoint, startup,
+  routing, and healthcheck command.
 - `internal/config`, `internal/ilo`, `internal/fans`, `internal/presets`,
   `internal/web` — packages with unit tests.
 - `internal/web/templates`, `internal/web/static` — embedded UI templates,
   vendored Pico CSS/HTMX, and custom CSS/JS.
+- `Dockerfile`, `.dockerignore`, `docker-compose.yaml`,
+  `.gitea/workflows/publish.yaml` — container build, deployment, and CI.
 
 ## References
 
