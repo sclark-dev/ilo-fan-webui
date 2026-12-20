@@ -1,0 +1,182 @@
+:root {
+  --app-max-width: 46rem;
+}
+
+body > main.app-main {
+  max-width: var(--app-max-width);
+  padding: 1.5rem 1rem 3rem;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.app-title h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.app-title a {
+  font-size: 0.8rem;
+}
+
+.theme-toggle {
+  width: auto;
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.8rem;
+}
+
+.fan-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.fan-toolbar h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.edit-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.edit-all input[role="switch"] {
+  margin: 0;
+}
+
+.fan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.75rem;
+  align-items: center;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--pico-muted-border-color, #e0e0e1);
+}
+
+.fan-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.fan-head label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.fan-reading {
+  color: var(--pico-muted-color, #6b7280);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.fan-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--pico-primary, #0172ad);
+}
+
+.fan-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.fan-inputs input[type="number"] {
+  width: 5.25rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  font-family: var(--pico-font-family-monospace, monospace);
+}
+
+.fan-inputs .reset-button {
+  width: auto;
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.fan-form.htmx-request .fan-row {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.apply-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.apply-row .apply-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: auto;
+  margin: 0;
+  padding: 0.55rem 1.5rem;
+}
+
+.status-line {
+  margin: 0;
+  color: var(--pico-muted-color, #6b7280);
+  font-size: 0.85rem;
+  font-family: var(--pico-font-family-monospace, monospace);
+}
+
+.spinner {
+  display: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: app-spin 0.7s linear infinite;
+}
+
+.htmx-request .spinner,
+.htmx-request.spinner {
+  display: inline-block;
+}
+
+@keyframes app-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.alert {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid;
+  border-radius: var(--pico-border-radius, 4px);
+  overflow-wrap: anywhere;
+}
+
+.alert-error {
+  border-color: var(--pico-del-color, #b3261e);
+  background-color: color-mix(in srgb, var(--pico-del-color, #b3261e) 12%, transparent);
+}
+
+.muted {
+  color: var(--pico-muted-color, #6b7280);
+}

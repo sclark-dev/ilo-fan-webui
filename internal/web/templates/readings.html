@@ -1,0 +1,3 @@
+{{define "readings_oob"}}
+{{range .Fans}}<span id="fan-reading-{{.Index}}" hx-swap-oob="outerHTML">{{.Reading}}%</span>
+{{end}}{{end}}

@@ -1,0 +1,45 @@
+{{define "fan_panel"}}
+<section id="fan-panel">
+  {{if .Error}}
+  <div class="alert alert-error" role="alert">{{.Error}}</div>
+  {{end}}
+  {{if .Fans}}
+  <form class="fan-form" hx-post="/_ui/fans" hx-target="#fan-panel" hx-swap="outerHTML" hx-disabled-elt="#apply-button" hx-indicator="#apply-button">
+    <div class="fan-toolbar">
+      <h2>Fans</h2>
+      <label class="edit-all" for="edit-all">
+        <input type="checkbox" id="edit-all" role="switch">
+        <span>Edit all</span>
+      </label>
+    </div>
+    <div class="fan-list">
+      {{range .Fans}}
+      <div class="fan-row" data-fan-index="{{.Index}}" data-original="{{.Speed}}">
+        <div class="fan-head">
+          <label for="speed-{{.Index}}">{{.Name}}</label>
+          <span class="fan-reading">Current: <span id="fan-reading-{{.Index}}">{{.Reading}}%</span></span>
+        </div>
+        <input type="range" class="fan-slider" id="slider-{{.Index}}" min="{{$.MinFanSpeed}}" max="100" step="1" value="{{.Speed}}" aria-label="{{.Name}} speed">
+        <input type="hidden" name="fan_{{.Index}}" value="{{.Name}}">
+        <div class="fan-inputs">
+          <input type="number" class="fan-number" id="speed-{{.Index}}" name="speed_{{.Index}}" min="{{$.MinFanSpeed}}" max="100" step="1" value="{{.Speed}}" required>
+          <button type="button" class="secondary outline reset-button" data-reset-index="{{.Index}}">Reset</button>
+        </div>
+      </div>
+      {{end}}
+    </div>
+    <div class="apply-row">
+      <button type="submit" id="apply-button" class="apply-button">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Set speeds</span>
+      </button>
+      {{if .Elapsed}}<p class="status-line">Executed in {{.Elapsed}}</p>{{end}}
+    </div>
+  </form>
+  <div id="live-updater" hx-get="/_ui/readings" hx-trigger="every 5s" hx-swap="none"></div>
+  {{else}}
+  {{if not .Error}}<p class="muted">No fans returned by iLO.</p>{{end}}
+  <p><a href="/" role="button" class="outline">Reload</a></p>
+  {{end}}
+</section>
+{{end}}

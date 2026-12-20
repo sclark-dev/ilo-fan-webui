@@ -1,0 +1,36 @@
+{{define "index"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>iLO Fans Controller</title>
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("theme");
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch (err) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/pico.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main class="container app-main">
+    <header class="app-header">
+      <div class="app-title">
+        <h1>iLO Fans Controller</h1>
+        <a href="{{.ILOURL}}" target="_blank" rel="noopener noreferrer" class="muted">Open iLO</a>
+      </div>
+      <button type="button" id="theme-toggle" class="outline secondary theme-toggle" title="Theme: system">System</button>
+    </header>
+    {{template "fan_panel" .Panel}}
+  </main>
+</body>
+</html>
+{{end}}
