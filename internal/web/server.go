@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -18,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"ilo-fan-webui/internal/config"
+	"ilo-fan-webui/internal/fans"
 	"ilo-fan-webui/internal/ilo"
 	"ilo-fan-webui/internal/presets"
 )
@@ -31,6 +33,7 @@ const maxFormBytes = 1 << 20
 type FanService interface {
 	Fans(ctx context.Context) (ilo.Fans, error)
 	Apply(ctx context.Context, speeds map[string]int) (ilo.Fans, error)
+	ApplyAll(ctx context.Context, speed int) (ilo.Fans, error)
 }
 
 // PresetStore loads, saves, and updates named presets.
@@ -109,7 +112,8 @@ func NewHandler(cfg config.Config, service FanService, store PresetStore) (http.
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("GET /{$}", s.handleRootGet)
+	mux.HandleFunc("POST /{$}", s.handleRootPost)
 	mux.HandleFunc("POST /_ui/fans", s.handleApply)
 	mux.HandleFunc("GET /_ui/readings", s.handleReadings)
 	mux.HandleFunc("POST /_ui/presets", s.handlePresetCreate)
@@ -120,6 +124,198 @@ func NewHandler(cfg config.Config, service FanService, store PresetStore) (http.
 	handler = securityHeaders(handler)
 	handler = s.requireBasicAuth(handler)
 	return handler, nil
+}
+
+func (s *server) handleRootGet(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Query().Get("api") {
+	case "fans":
+		s.handleAPIFans(w, r)
+	case "presets":
+		s.handleAPIPresets(w, r)
+	default:
+		s.handleIndex(w, r)
+	}
+}
+
+func (s *server) handleRootPost(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+
+	var req struct {
+		Action  *string         `json:"action"`
+		Fans    json.RawMessage `json:"fans"`
+		Presets json.RawMessage `json:"presets"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request: invalid JSON.", http.StatusBadRequest)
+		return
+	}
+	if req.Action == nil {
+		http.Error(w, `Invalid request: missing "action" key.`, http.StatusBadRequest)
+		return
+	}
+
+	switch *req.Action {
+	case "fans":
+		s.handleAPISetFans(w, r, req.Fans)
+	case "presets":
+		s.handleAPISetPresets(w, r, req.Presets)
+	default:
+		http.Error(w, `Invalid request: invalid "action" value.`, http.StatusBadRequest)
+	}
+}
+
+func (s *server) handleAPIFans(w http.ResponseWriter, r *http.Request) {
+	current, err := s.service.Fans(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	data, err := marshalFans(current, false)
+	if err != nil {
+		http.Error(w, "failed to encode fans", http.StatusInternalServerError)
+		return
+	}
+	writeJSONBytes(w, data)
+}
+
+func (s *server) handleAPIPresets(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.Load()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if list == nil {
+		list = []presets.Preset{}
+	}
+	data, err := json.Marshal(list)
+	if err != nil {
+		http.Error(w, "failed to encode presets", http.StatusInternalServerError)
+		return
+	}
+	writeJSONBytes(w, data)
+}
+
+func (s *server) handleAPISetFans(w http.ResponseWriter, r *http.Request, raw json.RawMessage) {
+	if rawIsMissing(raw) {
+		http.Error(w, `Invalid request: missing "fans" key.`, http.StatusBadRequest)
+		return
+	}
+
+	trimmed := bytes.TrimSpace(raw)
+	var updated ilo.Fans
+	var err error
+	switch {
+	case trimmed[0] == '{':
+		var speeds map[string]int
+		if decodeErr := json.Unmarshal(trimmed, &speeds); decodeErr != nil {
+			http.Error(w, `Invalid request: invalid "fans" value.`, http.StatusBadRequest)
+			return
+		}
+		updated, err = s.service.Apply(r.Context(), speeds)
+	case trimmed[0] == '-' || (trimmed[0] >= '0' && trimmed[0] <= '9'):
+		var speed int
+		if decodeErr := json.Unmarshal(trimmed, &speed); decodeErr != nil {
+			http.Error(w, `Invalid request: invalid "fans" value.`, http.StatusBadRequest)
+			return
+		}
+		updated, err = s.service.ApplyAll(r.Context(), speed)
+	default:
+		http.Error(w, `Invalid request: invalid "fans" value.`, http.StatusBadRequest)
+		return
+	}
+
+	if err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, fans.ErrUnknownFan) || errors.Is(err, fans.ErrSpeedOutOfRange) {
+			status = http.StatusBadRequest
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+
+	data, err := marshalFans(updated, true)
+	if err != nil {
+		http.Error(w, "failed to encode fans", http.StatusInternalServerError)
+		return
+	}
+	writeJSONBytes(w, data)
+}
+
+func (s *server) handleAPISetPresets(w http.ResponseWriter, r *http.Request, raw json.RawMessage) {
+	if rawIsMissing(raw) {
+		http.Error(w, `Invalid request: missing "presets" key.`, http.StatusBadRequest)
+		return
+	}
+
+	var list []presets.Preset
+	if err := json.Unmarshal(raw, &list); err != nil {
+		http.Error(w, `Invalid request: invalid "presets" value.`, http.StatusBadRequest)
+		return
+	}
+	if list == nil {
+		list = []presets.Preset{}
+	}
+	if err := s.store.Save(list); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	data, err := json.MarshalIndent(list, "", "    ")
+	if err != nil {
+		http.Error(w, "failed to encode presets", http.StatusInternalServerError)
+		return
+	}
+	writeJSONBytes(w, data)
+}
+
+func rawIsMissing(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null"))
+}
+
+func marshalFans(list ilo.Fans, pretty bool) ([]byte, error) {
+	if len(list) == 0 {
+		return []byte("[]"), nil
+	}
+
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	for i, fan := range list {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		if pretty {
+			buf.WriteString("\n    ")
+		}
+		name, err := json.Marshal(fan.Name)
+		if err != nil {
+			return nil, err
+		}
+		reading, err := json.Marshal(fan.Reading)
+		if err != nil {
+			return nil, err
+		}
+		buf.Write(name)
+		buf.WriteByte(':')
+		if pretty {
+			buf.WriteByte(' ')
+		}
+		buf.Write(reading)
+	}
+	if pretty {
+		buf.WriteByte('\n')
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}
+
+func writeJSONBytes(w http.ResponseWriter, data []byte) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(data); err != nil {
+		log.Printf("write JSON response: %v", err)
+	}
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {

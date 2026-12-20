@@ -25,9 +25,10 @@ type fakeService struct {
 	fansErrQueue []error
 	fansCalls    int
 
-	applyResult ilo.Fans
-	applyErr    error
-	applyCalls  []map[string]int
+	applyResult   ilo.Fans
+	applyErr      error
+	applyCalls    []map[string]int
+	applyAllCalls []int
 }
 
 func (f *fakeService) Fans(ctx context.Context) (ilo.Fans, error) {
@@ -57,6 +58,17 @@ func (f *fakeService) Apply(ctx context.Context, speeds map[string]int) (ilo.Fan
 		copied[k] = v
 	}
 	f.applyCalls = append(f.applyCalls, copied)
+	if f.applyErr != nil {
+		return nil, f.applyErr
+	}
+	return f.applyResult, nil
+}
+
+func (f *fakeService) ApplyAll(ctx context.Context, speed int) (ilo.Fans, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.applyAllCalls = append(f.applyAllCalls, speed)
 	if f.applyErr != nil {
 		return nil, f.applyErr
 	}
