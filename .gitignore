@@ -107,3 +107,7 @@ go.work.sum
 # IDE
 .idea/
 
+# Local build output and agent tooling
+/ilo-fan-webui
+.agents/
+
