@@ -29,15 +29,17 @@ existing structure of this repo for implementation.
 
 ## Current State
 
-Core packages are in place; the web layer is next:
+The initial Go port is complete:
 
 - `main.go` — CLI entrypoint using `github.com/urfave/cli/v3`; calls `run`.
-- `run.go` — startup action; currently a no-op.
-- `routes.go` — placeholder for HTTP route definitions.
+- `run.go` — loads config, builds clients, serves HTTP, and shuts down cleanly.
+- `routes.go` — builds the HTTP handler from `internal/web`.
 - `internal/config` — environment configuration loading.
 - `internal/ilo` — Redfish thermal client and SSH command runner.
 - `internal/fans` — fan speed service with convergence polling.
-- `internal/presets` — JSON preset store with atomic writes.
+- `internal/presets` — JSON preset store with atomic writes and updates.
+- `internal/web` — embedded templates/assets, HTMX handlers, basic auth, and
+  PHP-compatible JSON API (`/?api=fans`, `/?api=presets`, `POST /`).
 
 Keep root files in `package main` and put reusable code in `internal/`
 packages.
@@ -51,22 +53,22 @@ packages.
 - Test: `go test ./...`
 - Format: `gofmt -w .`
 
-Run `go test ./...` and `go build ./...` before finishing changes once the
-project compiles. There is no test suite yet; add table-driven unit tests for
-new logic (config parsing, preset storage, iLO REST/SSH clients, API handlers)
-using fakes/mocks rather than a live iLO.
+Run `go test -race ./...`, `go vet ./...`, and `go build ./...` before
+finishing changes. Add table-driven unit tests for new logic using fakes and
+local test servers rather than a live iLO.
 
 ## Conventions
 
-- Use the standard library where practical. The only current dependency is
-  `github.com/urfave/cli/v3`; prefer adding well-maintained, focused modules
-  over large frameworks.
-- Follow the PHP reference's environment-variable configuration style
-  (`ILO_HOST`, `ILO_USERNAME`, `ILO_PASSWORD`, etc.) and simple JSON API
-  endpoints (`/api/fans`, `/api/presets` or equivalent) unless requirements
-  say otherwise. Document new env vars and endpoints in README when added.
-- Presets should persist to a JSON file on disk with a configurable path;
-  handle missing/unwritable files gracefully and report clear errors.
+- Use the standard library where practical. Current dependencies are
+  `github.com/urfave/cli/v3` and `golang.org/x/crypto/ssh`; prefer focused
+  modules over large frameworks. Pico CSS and HTMX are vendored in
+  `internal/web/static`.
+- Keep the PHP-compatible JSON API shapes: `GET /?api=fans`,
+  `GET /?api=presets`, and `POST /` with `action` `fans` or `presets`.
+  Document new env vars and endpoints in README when added.
+- Presets persist to a JSON file on disk with a configurable path. Use
+  `presets.Store.Update` for read-modify-write changes.
+- Use Conventional Commits 1.0.0 for commit messages.
 - Never hardcode or log iLO credentials, and never commit `.env` or preset
   files containing secrets. `.env` is gitignored.
 - Treat iLO responses as untrusted input: validate JSON, cap response sizes,
@@ -78,9 +80,10 @@ using fakes/mocks rather than a live iLO.
 ## Repository Layout
 
 - `main.go`, `run.go`, `routes.go` — application entrypoint, startup, routing.
-- `internal/config`, `internal/ilo`, `internal/fans`, `internal/presets` —
-  backend packages with unit tests.
-- Future code: `internal/web` handlers, templates, and static assets.
+- `internal/config`, `internal/ilo`, `internal/fans`, `internal/presets`,
+  `internal/web` — packages with unit tests.
+- `internal/web/templates`, `internal/web/static` — embedded UI templates,
+  vendored Pico CSS/HTMX, and custom CSS/JS.
 
 ## References
 
