@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +16,7 @@ import (
 
 	"ilo-fan-webui/internal/config"
 	"ilo-fan-webui/internal/ilo"
+	"ilo-fan-webui/internal/presets"
 )
 
 type fakeService struct {
@@ -68,7 +72,13 @@ func testConfig() config.Config {
 
 func newTestHandler(t *testing.T, service FanService, cfg config.Config) http.Handler {
 	t.Helper()
-	handler, err := NewHandler(cfg, service)
+	store := presets.NewStore(filepath.Join(t.TempDir(), "presets.json"))
+	return newTestHandlerWithStore(t, service, cfg, store)
+}
+
+func newTestHandlerWithStore(t *testing.T, service FanService, cfg config.Config, store PresetStore) http.Handler {
+	t.Helper()
+	handler, err := NewHandler(cfg, service, store)
 	if err != nil {
 		t.Fatalf("NewHandler() error = %v", err)
 	}
@@ -108,6 +118,12 @@ func TestIndexRendersFans(t *testing.T) {
 		"/static/htmx.min.js",
 		"/static/pico.min.css",
 		`href="https://ilo.local"`,
+		"Silent Mode",
+		"Normal Mode",
+		"Turbo Mode",
+		`data-speeds="15"`,
+		`hx-delete="/_ui/presets/0"`,
+		"Save preset",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body missing %q", want)
@@ -385,6 +401,203 @@ func TestStaticAssetsAndSecurityHeaders(t *testing.T) {
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/missing", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("missing route status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPresetCreate(t *testing.T) {
+	store := presets.NewStore(filepath.Join(t.TempDir(), "presets.json"))
+	handler := newTestHandlerWithStore(t, &fakeService{}, testConfig(), store)
+
+	req := formRequest(t, url.Values{
+		"name":    {"Quiet"},
+		"fan_0":   {"Fan 1"},
+		"speed_0": {"20"},
+		"fan_1":   {"Fan 2"},
+		"speed_1": {"30"},
+	})
+	req.URL.Path = "/_ui/presets"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Quiet") {
+		t.Error("body missing new preset")
+	}
+	if !strings.Contains(body, `hx-delete="/_ui/presets/3"`) {
+		t.Error("body missing delete action for new preset")
+	}
+	if strings.Contains(body, "alert-error") {
+		t.Errorf("body contains error alert: %s", body)
+	}
+
+	saved, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	want := presets.Preset{Name: "Quiet", Speeds: []int{20, 30}}
+	if len(saved) != 4 || !reflect.DeepEqual(saved[3], want) {
+		t.Errorf("saved presets = %+v, want new preset %+v", saved, want)
+	}
+}
+
+func TestPresetCreateValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		values  url.Values
+		wantErr string
+	}{
+		{
+			name: "empty name",
+			values: url.Values{
+				"name":    {"  "},
+				"fan_0":   {"Fan 1"},
+				"speed_0": {"20"},
+			},
+			wantErr: "preset name is required",
+		},
+		{
+			name: "name too long",
+			values: url.Values{
+				"name":    {strings.Repeat("a", 101)},
+				"fan_0":   {"Fan 1"},
+				"speed_0": {"20"},
+			},
+			wantErr: "100 characters or fewer",
+		},
+		{
+			name: "missing speeds",
+			values: url.Values{
+				"name": {"Quiet"},
+			},
+			wantErr: "no fan speeds submitted",
+		},
+		{
+			name: "speed below minimum",
+			values: url.Values{
+				"name":    {"Quiet"},
+				"fan_0":   {"Fan 1"},
+				"speed_0": {"5"},
+			},
+			wantErr: "fan speed out of range",
+		},
+		{
+			name: "duplicate single-speed preset",
+			values: url.Values{
+				"name":    {"Silent Copy"},
+				"fan_0":   {"Fan 1"},
+				"speed_0": {"15"},
+				"fan_1":   {"Fan 2"},
+				"speed_1": {"15"},
+			},
+			wantErr: "already exists (Silent Mode)",
+		},
+		{
+			name: "duplicate per-fan preset",
+			values: url.Values{
+				"name":    {"Normal Copy"},
+				"fan_0":   {"Fan 1"},
+				"speed_0": {"50"},
+				"fan_1":   {"Fan 2"},
+				"speed_1": {"50"},
+			},
+			wantErr: "already exists (Normal Mode)",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "presets.json")
+			store := presets.NewStore(path)
+			handler := newTestHandlerWithStore(t, &fakeService{}, testConfig(), store)
+
+			req := formRequest(t, tc.values)
+			req.URL.Path = "/_ui/presets"
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			body := rec.Body.String()
+			if !strings.Contains(body, tc.wantErr) {
+				t.Errorf("body = %s, want error %q", body, tc.wantErr)
+			}
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("presets file was written on validation error (stat err = %v)", err)
+			}
+		})
+	}
+}
+
+func TestPresetDelete(t *testing.T) {
+	store := presets.NewStore(filepath.Join(t.TempDir(), "presets.json"))
+	handler := newTestHandlerWithStore(t, &fakeService{}, testConfig(), store)
+
+	req := httptest.NewRequest(http.MethodDelete, "/_ui/presets/1", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Silent Mode") || !strings.Contains(body, "Turbo Mode") {
+		t.Error("body missing remaining presets")
+	}
+	if strings.Contains(body, "Normal Mode") {
+		t.Error("body still contains deleted preset")
+	}
+	if strings.Contains(body, "alert-error") {
+		t.Errorf("body contains error alert: %s", body)
+	}
+
+	saved, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(saved) != 2 || saved[0].Name != "Silent Mode" || saved[1].Name != "Turbo Mode" {
+		t.Errorf("saved presets = %+v, want Silent Mode and Turbo Mode", saved)
+	}
+}
+
+func TestPresetDeleteErrors(t *testing.T) {
+	store := presets.NewStore(filepath.Join(t.TempDir(), "presets.json"))
+	handler := newTestHandlerWithStore(t, &fakeService{}, testConfig(), store)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/_ui/presets/abc", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("invalid index status = %d, want 400", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/_ui/presets/99", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("missing preset status = %d, want 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "preset not found") {
+		t.Errorf("body = %s, want preset not found error", rec.Body.String())
+	}
+}
+
+func TestIndexShowsPresetsLoadError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "presets.json")
+	if err := os.WriteFile(path, []byte("{bad"), 0o644); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	store := presets.NewStore(path)
+	service := &fakeService{fansQueue: []ilo.Fans{{{Name: "Fan 1", Reading: 35}}}}
+	handler := newTestHandlerWithStore(t, service, testConfig(), store)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	body := rec.Body.String()
+	if !strings.Contains(body, "decode presets file") {
+		t.Error("body missing presets decode error")
+	}
+	if !strings.Contains(body, "Fan 1") {
+		t.Error("body missing fan panel when presets fail to load")
 	}
 }
 

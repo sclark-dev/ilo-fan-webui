@@ -58,6 +58,39 @@
     });
   }
 
+  function clearActivePreset() {
+    document.querySelectorAll(".preset-button.active").forEach(function (button) {
+      button.classList.remove("active");
+      button.setAttribute("aria-pressed", "false");
+    });
+  }
+
+  function applyPreset(button) {
+    var speeds = (button.dataset.speeds || "")
+      .split(",")
+      .map(function (part) {
+        var value = parseInt(part.trim(), 10);
+        return isNaN(value) ? null : value;
+      })
+      .filter(function (value) {
+        return value !== null;
+      });
+    if (!speeds.length) return;
+
+    document.querySelectorAll(".fan-row").forEach(function (row, index) {
+      var value = speeds.length === 1 ? speeds[0] : speeds[index];
+      if (value === undefined) return;
+      var slider = row.querySelector(".fan-slider");
+      var number = row.querySelector(".fan-number");
+      if (slider) slider.value = String(value);
+      if (number) number.value = String(value);
+    });
+
+    clearActivePreset();
+    button.classList.add("active");
+    button.setAttribute("aria-pressed", "true");
+  }
+
   function mirrorEditAll(sourceRow, value) {
     var toggle = document.getElementById("edit-all");
     if (!toggle || !toggle.checked) return;
@@ -74,6 +107,7 @@
     var target = event.target;
     var row = target.closest ? target.closest(".fan-row") : null;
     if (!row) return;
+    clearActivePreset();
 
     if (target.classList.contains("fan-slider")) {
       var number = row.querySelector(".fan-number");
@@ -97,6 +131,12 @@
   });
 
   document.addEventListener("click", function (event) {
+    var presetButton = event.target.closest ? event.target.closest(".preset-button") : null;
+    if (presetButton) {
+      applyPreset(presetButton);
+      return;
+    }
+
     var button = event.target.closest ? event.target.closest(".reset-button") : null;
     if (!button) return;
     var row = button.closest(".fan-row");
@@ -106,6 +146,7 @@
     var number = row.querySelector(".fan-number");
     if (slider) slider.value = original;
     if (number) number.value = original;
+    clearActivePreset();
   });
 
   if (document.readyState === "loading") {

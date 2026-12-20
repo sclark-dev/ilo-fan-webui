@@ -15,9 +15,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"ilo-fan-webui/internal/config"
 	"ilo-fan-webui/internal/ilo"
+	"ilo-fan-webui/internal/presets"
 )
 
 //go:embed templates/*.html static/*
@@ -31,8 +33,16 @@ type FanService interface {
 	Apply(ctx context.Context, speeds map[string]int) (ilo.Fans, error)
 }
 
+// PresetStore loads, saves, and updates named presets.
+type PresetStore interface {
+	Load() ([]presets.Preset, error)
+	Save(list []presets.Preset) error
+	Update(fn func([]presets.Preset) ([]presets.Preset, error)) ([]presets.Preset, error)
+}
+
 type server struct {
 	service     FanService
+	store       PresetStore
 	minFanSpeed int
 	iloURL      string
 	authUser    string
@@ -42,8 +52,20 @@ type server struct {
 }
 
 type indexData struct {
-	ILOURL string
-	Panel  fanPanelData
+	ILOURL  string
+	Presets presetsData
+	Panel   fanPanelData
+}
+
+type presetsData struct {
+	Presets []presetView
+	Error   string
+}
+
+type presetView struct {
+	Index     int
+	Name      string
+	SpeedsCSV string
 }
 
 type fanPanelData struct {
@@ -65,7 +87,7 @@ type readingsData struct {
 }
 
 // NewHandler builds the HTTP handler for the web interface.
-func NewHandler(cfg config.Config, service FanService) (http.Handler, error) {
+func NewHandler(cfg config.Config, service FanService, store PresetStore) (http.Handler, error) {
 	tmpl, err := template.ParseFS(contentFS, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
@@ -77,6 +99,7 @@ func NewHandler(cfg config.Config, service FanService) (http.Handler, error) {
 
 	s := &server{
 		service:     service,
+		store:       store,
 		minFanSpeed: cfg.MinFanSpeed,
 		iloURL:      iloURL(cfg.Host),
 		authUser:    cfg.BasicAuthUser,
@@ -89,6 +112,8 @@ func NewHandler(cfg config.Config, service FanService) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("POST /_ui/fans", s.handleApply)
 	mux.HandleFunc("GET /_ui/readings", s.handleReadings)
+	mux.HandleFunc("POST /_ui/presets", s.handlePresetCreate)
+	mux.HandleFunc("DELETE /_ui/presets/{id}", s.handlePresetDelete)
 	mux.Handle("GET /static/", cacheStatic(s.static))
 
 	var handler http.Handler = mux
@@ -103,7 +128,137 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		panel.Error = err.Error()
 	}
-	s.render(w, r, "index", indexData{ILOURL: s.iloURL, Panel: panel})
+	s.render(w, r, "index", indexData{
+		ILOURL:  s.iloURL,
+		Presets: s.loadPresetsPanel(),
+		Panel:   panel,
+	})
+}
+
+func (s *server) loadPresetsPanel() presetsData {
+	list, err := s.store.Load()
+	data := presetsData{Presets: presetViews(list)}
+	if err != nil {
+		data.Error = err.Error()
+	}
+	return data
+}
+
+func presetViews(list []presets.Preset) []presetView {
+	views := make([]presetView, len(list))
+	for i, preset := range list {
+		speeds := make([]string, len(preset.Speeds))
+		for j, speed := range preset.Speeds {
+			speeds[j] = strconv.Itoa(speed)
+		}
+		views[i] = presetView{
+			Index:     i,
+			Name:      preset.Name,
+			SpeedsCSV: strings.Join(speeds, ","),
+		}
+	}
+	return views
+}
+
+func (s *server) handlePresetCreate(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	data := s.loadPresetsPanel()
+	fail := func(err error) {
+		data.Error = err.Error()
+		s.render(w, r, "presets_panel", data)
+	}
+
+	if err := r.ParseForm(); err != nil {
+		fail(fmt.Errorf("parse form: %w", err))
+		return
+	}
+	name := strings.TrimSpace(r.PostForm.Get("name"))
+	if name == "" {
+		fail(errors.New("preset name is required"))
+		return
+	}
+	if utf8.RuneCountInString(name) > 100 {
+		fail(errors.New("preset name must be 100 characters or fewer"))
+		return
+	}
+
+	submitted, err := parseSubmittedSpeeds(r)
+	if err != nil {
+		fail(err)
+		return
+	}
+	speeds := make([]int, len(submitted))
+	for i, item := range submitted {
+		if item.Speed < s.minFanSpeed || item.Speed > 100 {
+			fail(fmt.Errorf("fan speed out of range: %d must be between %d and 100", item.Speed, s.minFanSpeed))
+			return
+		}
+		speeds[i] = item.Speed
+	}
+
+	updated, err := s.store.Update(func(list []presets.Preset) ([]presets.Preset, error) {
+		for _, existing := range list {
+			if sameSpeeds(existing.Speeds, speeds) {
+				return nil, fmt.Errorf("a preset with the same speeds already exists (%s)", existing.Name)
+			}
+		}
+		next := make([]presets.Preset, len(list), len(list)+1)
+		copy(next, list)
+		return append(next, presets.Preset{Name: name, Speeds: speeds}), nil
+	})
+	if err != nil {
+		fail(err)
+		return
+	}
+	s.render(w, r, "presets_panel", presetsData{Presets: presetViews(updated)})
+}
+
+func (s *server) handlePresetDelete(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id < 0 {
+		http.Error(w, "invalid preset index", http.StatusBadRequest)
+		return
+	}
+
+	updated, err := s.store.Update(func(list []presets.Preset) ([]presets.Preset, error) {
+		if id >= len(list) {
+			return nil, errors.New("preset not found")
+		}
+		next := make([]presets.Preset, 0, len(list)-1)
+		next = append(next, list[:id]...)
+		next = append(next, list[id+1:]...)
+		return next, nil
+	})
+	if err != nil {
+		data := s.loadPresetsPanel()
+		data.Error = err.Error()
+		s.render(w, r, "presets_panel", data)
+		return
+	}
+	s.render(w, r, "presets_panel", presetsData{Presets: presetViews(updated)})
+}
+
+func sameSpeeds(existing, submitted []int) bool {
+	if len(existing) == 1 {
+		if len(submitted) == 0 {
+			return false
+		}
+		for _, speed := range submitted {
+			if speed != existing[0] {
+				return false
+			}
+		}
+		return true
+	}
+	if len(existing) != len(submitted) {
+		return false
+	}
+	for i := range existing {
+		if existing[i] != submitted[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *server) handleApply(w http.ResponseWriter, r *http.Request) {
@@ -189,12 +344,29 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 }
 
+type submittedSpeed struct {
+	Name  string
+	Speed int
+}
+
 func parseSpeeds(r *http.Request) (map[string]int, error) {
+	submitted, err := parseSubmittedSpeeds(r)
+	if err != nil {
+		return nil, err
+	}
+	speeds := make(map[string]int, len(submitted))
+	for _, item := range submitted {
+		speeds[item.Name] = item.Speed
+	}
+	return speeds, nil
+}
+
+func parseSubmittedSpeeds(r *http.Request) ([]submittedSpeed, error) {
 	if err := r.ParseForm(); err != nil {
 		return nil, fmt.Errorf("parse form: %w", err)
 	}
 
-	speeds := make(map[string]int)
+	var submitted []submittedSpeed
 	for i := 0; ; i++ {
 		fanKey := fmt.Sprintf("fan_%d", i)
 		if _, ok := r.PostForm[fanKey]; !ok {
@@ -212,12 +384,12 @@ func parseSpeeds(r *http.Request) (map[string]int, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid speed for %s: %q", name, raw)
 		}
-		speeds[name] = speed
+		submitted = append(submitted, submittedSpeed{Name: name, Speed: speed})
 	}
-	if len(speeds) == 0 {
+	if len(submitted) == 0 {
 		return nil, errors.New("no fan speeds submitted")
 	}
-	return speeds, nil
+	return submitted, nil
 }
 
 func formatElapsed(d time.Duration) string {

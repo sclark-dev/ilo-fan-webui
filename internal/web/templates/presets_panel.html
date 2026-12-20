@@ -1,0 +1,22 @@
+{{define "presets_panel"}}
+<section id="presets-panel">
+  {{if .Error}}
+  <div class="alert alert-error" role="alert">{{.Error}}</div>
+  {{end}}
+  <div class="presets-row">
+    <span class="presets-label muted">Presets</span>
+    <div class="preset-buttons">
+      {{range .Presets}}
+      <div class="preset-item">
+        <button type="button" class="outline secondary preset-button" data-speeds="{{.SpeedsCSV}}" aria-pressed="false">{{.Name}}</button>
+        <button type="button" class="outline secondary preset-delete" hx-delete="/_ui/presets/{{.Index}}" hx-target="#presets-panel" hx-swap="outerHTML" hx-confirm="Delete preset '{{.Name}}'?" aria-label="Delete preset {{.Name}}" title="Delete preset {{.Name}}">×</button>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  <form class="preset-add" hx-post="/_ui/presets" hx-target="#presets-panel" hx-swap="outerHTML" hx-include=".fan-form" hx-disabled-elt="find button[type='submit']">
+    <input type="text" name="name" placeholder="New preset name" aria-label="New preset name" maxlength="100" required>
+    <button type="submit" class="outline secondary">Save preset</button>
+  </form>
+</section>
+{{end}}

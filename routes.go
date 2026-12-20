@@ -8,6 +8,6 @@ import (
 )
 
 // routes builds the HTTP handler for the application.
-func routes(cfg config.Config, service web.FanService) (http.Handler, error) {
-	return web.NewHandler(cfg, service)
+func routes(cfg config.Config, service web.FanService, store web.PresetStore) (http.Handler, error) {
+	return web.NewHandler(cfg, service, store)
 }

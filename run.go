@@ -16,6 +16,7 @@ import (
 	"ilo-fan-webui/internal/config"
 	"ilo-fan-webui/internal/fans"
 	"ilo-fan-webui/internal/ilo"
+	"ilo-fan-webui/internal/presets"
 )
 
 func run(ctx context.Context, _ *cli.Command) error {
@@ -27,8 +28,9 @@ func run(ctx context.Context, _ *cli.Command) error {
 	redfish := ilo.NewRedfishClient(cfg.Host, cfg.Username, cfg.Password, cfg.InsecureTLS)
 	sshClient := ilo.NewSSHClient(cfg.Host, cfg.Username, cfg.Password)
 	fanService := fans.NewService(redfish, sshClient, fans.Options{MinSpeed: cfg.MinFanSpeed})
+	store := presets.NewStore(cfg.PresetsFile)
 
-	handler, err := routes(cfg, fanService)
+	handler, err := routes(cfg, fanService, store)
 	if err != nil {
 		return fmt.Errorf("build routes: %w", err)
 	}
