@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shane Clark
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // Package config loads runtime settings from environment variables.
 package config
 

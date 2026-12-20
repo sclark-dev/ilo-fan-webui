@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Shane Clark
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 // Package presets stores named fan speed presets in a JSON file.
 package presets
 

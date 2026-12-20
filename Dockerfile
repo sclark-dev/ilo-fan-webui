@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# SPDX-FileCopyrightText: 2026 Shane Clark
+# SPDX-License-Identifier: AGPL-3.0-or-later
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Shane Clark
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 services:
   ilo-fan-webui:
     image: ghcr.io/sclark-dev/ilo-fan-webui:latest
