@@ -65,6 +65,34 @@ func (s *Store) load() ([]Preset, error) {
 
 // Save writes presets to disk atomically.
 func (s *Store) Save(list []Preset) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.save(list)
+}
+
+// Update loads presets, applies fn, and saves the result as one locked step.
+func (s *Store) Update(fn func([]Preset) ([]Preset, error)) ([]Preset, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	current, err := s.load()
+	if err != nil {
+		return nil, err
+	}
+	next, err := fn(current)
+	if err != nil {
+		return nil, err
+	}
+	if next == nil {
+		next = []Preset{}
+	}
+	if err := s.save(next); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+func (s *Store) save(list []Preset) error {
 	if list == nil {
 		list = []Preset{}
 	}
@@ -74,9 +102,6 @@ func (s *Store) Save(list []Preset) error {
 		return fmt.Errorf("encode presets: %w", err)
 	}
 	data = append(data, '\n')
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	dir := filepath.Dir(s.path)
 	tmp, err := os.CreateTemp(dir, ".presets-*.tmp")

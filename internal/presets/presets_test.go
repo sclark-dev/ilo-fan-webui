@@ -137,6 +137,48 @@ func TestSaveErrorsWhenDirectoryMissing(t *testing.T) {
 	}
 }
 
+func TestUpdateLoadsAppliesAndSaves(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "presets.json")
+	store := NewStore(path)
+
+	updated, err := store.Update(func(list []Preset) ([]Preset, error) {
+		if len(list) != 3 {
+			t.Errorf("Update loaded %d presets, want 3 defaults", len(list))
+		}
+		list = append(list, Preset{Name: "Quiet", Speeds: []int{20}})
+		return list, nil
+	})
+	if err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+	if len(updated) != 4 || updated[3].Name != "Quiet" {
+		t.Fatalf("Update() = %+v, want appended Quiet preset", updated)
+	}
+
+	loaded, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !reflect.DeepEqual(loaded, updated) {
+		t.Errorf("Load() = %+v, want %+v", loaded, updated)
+	}
+}
+
+func TestUpdateErrorDoesNotSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "presets.json")
+	store := NewStore(path)
+
+	_, err := store.Update(func(list []Preset) ([]Preset, error) {
+		return nil, os.ErrPermission
+	})
+	if err == nil {
+		t.Fatal("Update() error = nil, want error")
+	}
+	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+		t.Errorf("file exists after failed Update (stat error = %v)", statErr)
+	}
+}
+
 func TestDefaultsJSON(t *testing.T) {
 	data, err := json.Marshal(DefaultPresets())
 	if err != nil {
