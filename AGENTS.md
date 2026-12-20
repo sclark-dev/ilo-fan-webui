@@ -29,15 +29,18 @@ existing structure of this repo for implementation.
 
 ## Current State
 
-The repo is an early skeleton:
+Core packages are in place; the web layer is next:
 
 - `main.go` — CLI entrypoint using `github.com/urfave/cli/v3`; calls `run`.
 - `run.go` — startup action; currently a no-op.
-- `routes.go` — HTTP route definitions; currently a placeholder with invalid
-  syntax (`func routes(r) {}`) that will not compile as-is.
+- `routes.go` — placeholder for HTTP route definitions.
+- `internal/config` — environment configuration loading.
+- `internal/ilo` — Redfish thermal client and SSH command runner.
+- `internal/fans` — fan speed service with convergence polling.
+- `internal/presets` — JSON preset store with atomic writes.
 
-Keep changes small and consistent with the package-per-file style in the root
-`package main` unless there is a clear reason to introduce packages.
+Keep root files in `package main` and put reusable code in `internal/`
+packages.
 
 ## Build and Test
 
@@ -75,8 +78,9 @@ using fakes/mocks rather than a live iLO.
 ## Repository Layout
 
 - `main.go`, `run.go`, `routes.go` — application entrypoint, startup, routing.
-- Future code (suggested): iLO client packages, handlers, templates/static
-  assets, tests.
+- `internal/config`, `internal/ilo`, `internal/fans`, `internal/presets` —
+  backend packages with unit tests.
+- Future code: `internal/web` handlers, templates, and static assets.
 
 ## References
 
