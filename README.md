@@ -47,6 +47,10 @@ go build -o ilo-fan-webui .
 Images are published at `ghcr.io/sclark-dev/ilo-fan-webui` for
 `linux/amd64` and `linux/arm64`.
 
+```sh
+docker pull ghcr.io/sclark-dev/ilo-fan-webui
+```
+
 The image uses the distroless static base image. It runs as UID 65532, has no
 shell, and includes a built-in healthcheck that runs `/ilo-fan-webui healthcheck`
 against `/healthz`.
@@ -64,8 +68,8 @@ docker compose up -d
 ```
 
 The compose file mounts a named volume at `/data` for `presets.json`, runs the
-container read-only, drops all capabilities, and publishes port `8080`. Log in
-to the registry first if it requires authentication:
+container read-only, drops all capabilities, and publishes port `8080`. If the
+GHCR package is private, log in first:
 
 ```sh
 docker login ghcr.io
@@ -104,37 +108,15 @@ docker buildx build \
 A multi-platform build cannot use `--load` with the default Docker image
 store. Push it or export it to another output.
 
-### Gitea Actions
-
-`.gitea/workflows/publish.yaml` runs the tests and publishes the multi-arch
-image to the Gitea registry. It runs on pushes to `main`, on `v*` tags, and on
-manual dispatch.
-
-The publish job needs:
-
-- Repository Actions enabled and a runner with Docker and Buildx.
-- Repository secrets `REGISTRY_USERNAME` and `REGISTRY_TOKEN`. Use a Gitea
-  access token with the `write:package` scope. The workflow uses these because
-  Gitea's automatic `GITEA_TOKEN` cannot log in to the container registry yet.
-- Network access from the runner to `ghcr.io` for registry pushes.
-
 ### GitHub Actions
 
-`.github/workflows/publish.yaml` runs the same tests and publishes the
-multi-arch image to GitHub Container Registry (GHCR). It runs on pushes to
-`main`, on `v*` tags, and on manual dispatch.
+`.github/workflows/publish.yaml` runs the tests and publishes the multi-arch
+image to GitHub Container Registry (GHCR). It runs on pushes to `main`, on `v*`
+tags, and on manual dispatch.
 
 It uses the workflow's built-in `GITHUB_TOKEN` with `packages: write`
-permission and publishes under `ghcr.io/${{ github.repository }}`. For this
-repository that is `ghcr.io/sclark-dev/ilo-fan-webui`.
-
-The Gitea workflow builds the Gitea image, so `docker-compose.yaml` defaults to
-the Gitea registry image. To use the GHCR copy, change its `image:` value or pull
-it directly:
-
-```sh
-docker pull ghcr.io/sclark-dev/ilo-fan-webui:latest
-```
+permission and publishes under `ghcr.io/${{ github.repository }}`, which is
+`ghcr.io/sclark-dev/ilo-fan-webui` for this repository.
 
 GHCR packages are private by default. Change the package visibility in the
 GitHub package settings if you need public pulls.
