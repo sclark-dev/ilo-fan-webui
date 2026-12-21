@@ -87,6 +87,9 @@ local test servers rather than a live iLO.
   multi-arch images with `docker buildx` for `linux/amd64,linux/arm64`.
 - The GitHub workflow publishes to GHCR using the built-in `GITHUB_TOKEN`
   with `packages: write` permission.
+- Keep SSH algorithm offers restricted in `internal/ilo/ssh.go`. iLO 4
+  disconnects with `Client Disconnect` when a KEXINIT name-list field exceeds
+  512 bytes.
 - Never hardcode or log iLO credentials, and never commit `.env` or preset
   files containing secrets. `.env` is gitignored.
 - Treat iLO responses as untrusted input: validate JSON, cap response sizes,
