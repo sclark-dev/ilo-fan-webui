@@ -21,7 +21,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     && mkdir -p /out/data \
     && chown 65532:65532 /out/data
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=build --chown=65532:65532 /out/ilo-fan-webui /ilo-fan-webui
 COPY --from=build --chown=65532:65532 /out/data /data

@@ -81,8 +81,9 @@ local test servers rather than a live iLO.
   `SPDX-FileCopyrightText: 2026 Shane Clark` and
   `SPDX-License-Identifier: AGPL-3.0-or-later`. Leave the existing headers on
   vendored assets untouched.
-- Keep the image distroless and non-root. The healthcheck runs
-  `/ilo-fan-webui healthcheck` because the image has no shell or curl.
+- Keep the image distroless and non-root, using the distroless static Debian 13
+  base. The healthcheck runs `/ilo-fan-webui healthcheck` because the image has
+  no shell or curl.
 - The image registry is `ghcr.io/sclark-dev/ilo-fan-webui`. Build
   multi-arch images with `docker buildx` for `linux/amd64,linux/arm64`.
 - The GitHub workflow publishes to GHCR using the built-in `GITHUB_TOKEN`

@@ -51,9 +51,9 @@ Images are published at `ghcr.io/sclark-dev/ilo-fan-webui` for
 docker pull ghcr.io/sclark-dev/ilo-fan-webui
 ```
 
-The image uses the distroless static base image. It runs as UID 65532, has no
-shell, and includes a built-in healthcheck that runs `/ilo-fan-webui healthcheck`
-against `/healthz`.
+The image uses the distroless static Debian 13 base image. It runs as UID
+65532, has no shell, and includes a built-in healthcheck that runs
+`/ilo-fan-webui healthcheck` against `/healthz`.
 
 ### Run with Docker Compose
 
