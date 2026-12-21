@@ -98,13 +98,21 @@ func (c *SSHClient) RunAll(ctx context.Context, commands []string) error {
 }
 
 func (c *SSHClient) clientConfig() *ssh.ClientConfig {
-	return &ssh.ClientConfig{
+	cfg := &ssh.ClientConfig{
 		User: c.username,
 		Auth: []ssh.AuthMethod{ssh.Password(c.password)},
 		// iLO host keys are not managed or verified by this tool.
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 		Timeout:         sshTimeout,
 	}
+	// iLO 4 disconnects during the handshake if a KEXINIT name-list field is
+	// longer than 512 bytes. Keep these lists limited to algorithms iLO 4
+	// supports instead of x/crypto's large default offer.
+	cfg.HostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
+	cfg.KeyExchanges = []string{ssh.InsecureKeyExchangeDH14SHA1}
+	cfg.Ciphers = []string{ssh.CipherAES256CTR}
+	cfg.MACs = []string{ssh.HMACSHA256}
+	return cfg
 }
 
 func sshAddr(host string) string {

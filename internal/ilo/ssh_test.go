@@ -5,9 +5,10 @@ package ilo
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,7 +19,7 @@ import (
 func newTestSSHClient(t *testing.T, password string, exitCode uint32) (func(context.Context, string, string) (net.Conn, error), func() []string) {
 	t.Helper()
 
-	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatalf("generate host key: %v", err)
 	}
@@ -111,6 +112,35 @@ func newTestSSHClient(t *testing.T, password string, exitCode uint32) (func(cont
 		out := make([]string, len(commands))
 		copy(out, commands)
 		return out
+	}
+}
+
+func TestSSHClientOffersShortILO4Algorithms(t *testing.T) {
+	cfg := NewSSHClient("ilo.local", "admin", "secret").clientConfig()
+
+	if want := []string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}; !slices.Equal(cfg.HostKeyAlgorithms, want) {
+		t.Errorf("HostKeyAlgorithms = %v, want %v", cfg.HostKeyAlgorithms, want)
+	}
+	if want := []string{ssh.InsecureKeyExchangeDH14SHA1}; !slices.Equal(cfg.KeyExchanges, want) {
+		t.Errorf("KeyExchanges = %v, want %v", cfg.KeyExchanges, want)
+	}
+	if want := []string{ssh.CipherAES256CTR}; !slices.Equal(cfg.Ciphers, want) {
+		t.Errorf("Ciphers = %v, want %v", cfg.Ciphers, want)
+	}
+	if want := []string{ssh.HMACSHA256}; !slices.Equal(cfg.MACs, want) {
+		t.Errorf("MACs = %v, want %v", cfg.MACs, want)
+	}
+
+	lists := map[string][]string{
+		"HostKeyAlgorithms": cfg.HostKeyAlgorithms,
+		"KeyExchanges":      cfg.KeyExchanges,
+		"Ciphers":           cfg.Ciphers,
+		"MACs":              cfg.MACs,
+	}
+	for name, list := range lists {
+		if length := len(strings.Join(list, ",")); length >= 512 {
+			t.Errorf("%s name-list length = %d, must be under 512 bytes for iLO 4", name, length)
+		}
 	}
 }
 
